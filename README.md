@@ -1,29 +1,22 @@
-<p align="center">
-  <img src="assets/poster-hero.png" alt="FRAMELOCK — Butter-smooth FPS capping for Linux gaming" width="100%" />
-</p>
+# framelock
 
-<h1 align="center">framelock</h1>
+**A tiny (~600-line C) Vulkan FPS limiter for Linux gaming that actually feels as smooth as an in-game cap.**
 
-<p align="center">
-  <strong>Finally, a 30 or 60 FPS cap on Linux that actually feels smooth.</strong><br/>
-  A tiny (~600-line C) Vulkan layer that eliminates the hidden micro-stutter of traditional FPS limiters like MangoHud — completely free, open source, and works with Steam, Heroic, Lutris &amp; Proton.
-</p>
+Works with **DX12 (VKD3D-Proton)** (VSync ON & OFF), **DX11/10/9 (DXVK)**, and **native Vulkan** games across Steam, Heroic, Lutris, and Proton. Stays 100% dormant unless `FRAMELOCK=1` is set — pair it with MangoHud as a display-only FPS overlay.
+
+![Same 30 FPS, completely different feel — bar chart comparison of MangoHud / present-blocking limiters vs framelock](assets/hero-comparison.png)
 
 ---
 
-## Why Other Limiters Stutter — And How `framelock` Fixes It
+## Why Traditional Limiters Still Stutter on Linux (Even With a Flat Graph)
 
-Ever lock a game on Linux to 30 or 60 FPS with MangoHud and wonder *"why does it still feel choppy when the frametime graph is totally flat?"*
+If you have ever locked a DX12 game under Proton to 30 or 60 FPS with MangoHud and wondered why it still feels choppy even when the frametime graph looks completely flat:
 
-Other limiters slam the brakes **at the very end of the pipeline** right before frames hit your screen — creating a hidden traffic jam of queued frames and uneven pacing. **`framelock` acts like a precision metronome at the start of every frame**, releasing each frame right on beat so it flows straight to your screen with zero stutter and lower input lag.
+1. **Other limiters sleep in the wrong place.** They pause inside `vkQueuePresentKHR`, which in VKD3D-Proton freezes the direct command queue lock for ~98% of every frame, piles up a 3-frame backlog, and feeds jittery timing back to the game loop.
+2. **Relative sleeps drift out of sync with your monitor.** Sleeping relative to the previous frame accumulates Linux timer slack (+11.5 ms in 4 seconds at 30 FPS), slipping past a full 120 Hz display refresh every few seconds.
+3. **`framelock` paces on the sync thread with a fixed grid.** It starts every frame right on beat with **0.0 ms** of GPU queue lock held, **0.000 ms** steady jitter, and **1 active frame** in flight — matching the smoothness and feel of a native in-game cap.
 
-<p align="center">
-  <img src="assets/poster-how-it-works.png" alt="Why other FPS limiters stutter and how FRAMELOCK fixes it" width="100%" />
-</p>
-
-<p align="center">
-  <img src="assets/poster-features.png" alt="FRAMELOCK key features: Zero Stutter, Zero Drift, 3x Less Lag, Works Everywhere" width="100%" />
-</p>
+![Worst frame spike every 10 seconds in The Witcher 3 — traditional present-blocking limiter vs framelock](assets/smoothness-graph.png)
 
 ---
 
@@ -50,8 +43,6 @@ cd framelock
 ./install.sh --heroic
 ```
 
-The layer stays **100% dormant** unless `FRAMELOCK=1` is set — it never touches your other games.
-
 ### Steam Launch Options
 
 ```bash
@@ -63,11 +54,11 @@ FRAMELOCK=1 FRAMELOCK_FPS=60 %command%
 Open **Game → Settings → Advanced → Environment Variables** and add:
 
 - `FRAMELOCK` = `1`
-- `FRAMELOCK_FPS` = `30` *(or match your monitor's exact refresh ÷ N, e.g. `29.9994` for a `119.998 Hz` display)*
+- `FRAMELOCK_FPS` = `30` *(supports exact decimals too, e.g. `29.9994` for a `119.998 Hz` screen)*
 
-> **Tip:** Set the game's built-in FPS cap to **Unlimited** and remove any `fps_limit` line from `MangoHud.conf` so two limiters never fight each other. You can keep MangoHud enabled as a display-only FPS overlay!
+> **Tip:** Set the game's built-in FPS limit to **Unlimited** and remove `fps_limit` from `MangoHud.conf` so two limiters don't fight each other. MangoHud can stay on as a display-only overlay.
 
-To uninstall:
+To remove:
 
 ```bash
 ./uninstall.sh
@@ -77,29 +68,24 @@ To uninstall:
 
 ## MangoHud vs `framelock`
 
-| Feature / Metric | MangoHud (`early`, default) | MangoHud (`late`) | `framelock` v3 |
+| Metric / Behavior | MangoHud (`early`, default) | MangoHud (`late`) | `framelock` v3 |
 |---|---|---|---|
-| **How it feels in DX12 games** | Constant micro-stutter | Much better, occasional hiccups | **Silky smooth (matches in-game limiter)** |
-| **Pacing location (DX12 VSync OFF)** | `vkQueuePresentKHR` | `vkQueuePresentKHR` | **`vkWaitSemaphores` (`vkd3d-swapchain-sync`)** |
-| **Pacing location (DX12 VSync ON)** | `vkQueuePresentKHR` | `vkQueuePresentKHR` | **`vkWaitForPresent2KHR` / `vkWaitForPresentKHR`** |
-| **VKD3D direct queue lock held while sleeping** | ~32.7 ms / frame (98%) | ~32.7 ms / frame (98%) | **0.0 ms** |
-| **Active frames in flight (DX12)** | 3 frames (~100 ms) | 2–3 frames | **1 active frame (~33 ms)** |
-| **Clock model** | Relative sleep | Relative sleep | **Exact double-precision fixed grid** |
-| **Cumulative clock drift (4 s @ 30 FPS)** | +11.5 ms (slips >1× 120 Hz refresh) | +11.5 ms | **0.000 ms** |
-| **Fractional refresh targets (`29.9994`, `59.94`)** | Integer FPS only | Integer FPS only | **Full double precision** |
-| **Adaptive OS oversleep compensation** | No | No | **Yes** |
-| **Hitch recovery without short catch-up frames** | No | No | **Yes** |
-| **Works alongside MangoHud overlay** | N/A | N/A | **Yes** (display-only HUD) |
+| **In-game feel (DX12)** | Constant micro-stutter | Much better, occasional hiccups | **Silky smooth (matches in-game cap)** |
+| **Pacing point (DX12 VSync OFF)** | `vkQueuePresentKHR` | `vkQueuePresentKHR` | **`vkWaitSemaphores` (`vkd3d-swapchain-sync`)** |
+| **Pacing point (DX12 VSync ON)** | `vkQueuePresentKHR` | `vkQueuePresentKHR` | **`vkWaitForPresent2KHR` / `vkWaitForPresentKHR`** |
+| **GPU queue lock held / frame** | ~32.7 ms (98%) | ~32.7 ms (98%) | **0.0 ms** |
+| **Active frames in flight** | 3 frames (~100 ms) | 2–3 frames | **1 active frame (~33 ms)** |
+| **Clock drift (4 s @ 30 FPS)** | +11.5 ms | +11.5 ms | **0.000 ms** |
+| **Fractional caps (`29.9994`, `59.94`)** | Integer only | Integer only | **Full double precision** |
+| **Adaptive OS oversleep recovery** | No | No | **Yes** |
+| **Clean hitch recovery (no short catch-up)** | No | No | **Yes** |
+| **Pairs with MangoHud HUD** | N/A | N/A | **Yes** (display-only) |
 
 ---
 
-## Measured Benchmarks & Under the Hood
+## Technical Deep Dive & Real Telemetry
 
-### Real Gameplay Telemetry (The Witcher 3 Next-Gen DX12, 1440p, RTX 3050 Mobile)
-
-![Real-world Witcher 3 DX12 telemetry comparing present-blocking limiters vs framelock v3](assets/witcher3-real-world.png)
-
-Actual telemetry from `framelock.log` during live gameplay (`119.998 Hz` display, `FRAMELOCK_FPS=29.9994`, `VSync=false`):
+Actual lines from `framelock.log` during live gameplay in The Witcher 3 Next-Gen (DX12, 1440p, RTX 3050 Mobile, `119.998 Hz`, `FRAMELOCK_FPS=29.9994`, `VSync=false`):
 
 ```text
 01:48:15 [3177 witcher3.exe] detected swapchain completion timeline semaphore (0x5555833353d0, val=2)
@@ -109,20 +95,10 @@ Actual telemetry from `framelock.log` during live gameplay (`119.998 Hz` display
 01:49:36 [3177 witcher3.exe] lock    fps=30.00 | interval avg=33.334 sd=0.000 min=33.334 max=33.334 ms | hitches(>1.25x)=0 late=0 resync=0 oversleep=0 | arrival sd=0.00 max=33.36 ms | headroom avg=33.32 ms margin=1789us
 ```
 
-### Technical Deep Dive: Pipeline Architecture & Timing Core
-
 <details>
-<summary><strong>Click to expand: DX12 VKD3D-Proton Pipeline Diagram &amp; Timing Precision Benchmark</strong></summary>
-
-#### Why `vkQueuePresentKHR` Starves DX12 — And Why `vkWaitForPresent[2]KHR` Alone Isn't Enough
-
-1. In **VKD3D-Proton**, `vkQueuePresentKHR` runs on the D3D12 direct queue submission thread while holding `vkd3d_queue_acquire()`. Sleeping inside `vkQueuePresentKHR` freezes GPU command submission for ~98% of every frame.
-2. When **VSync is OFF** (`IMMEDIATE` / `MAILBOX`), VKD3D-Proton skips `vkWaitForPresentKHR` and `vkWaitForPresent2KHR` completely — its `vkd3d-swapchain-sync` thread waits on a post-present completion timeline semaphore via `vkWaitSemaphores` instead.
-3. `framelock` auto-detects that semaphore (via `vkQueueSubmit2`/`vkQueueSubmit`), paces **lock-free** right after `vkWaitSemaphores` (or `vkWaitForPresent2KHR`/`vkWaitForPresentKHR` when VSync is ON), and seamlessly falls back to lock-free before-present pacing for native Vulkan games.
+<summary><strong>Expand: Pipeline Architecture &amp; 120-Frame Drift / Hitch Benchmark</strong></summary>
 
 ![Pipeline architecture comparison: present-blocking Vulkan layers vs framelock v3 sync-thread pacing](assets/pipeline-architecture.png)
-
-#### Frame-by-Frame Timing, Hitch Recovery & Clock Drift
 
 ![Timing precision, hitch recovery, and cumulative clock drift benchmark](assets/timing-benchmark.png)
 
@@ -146,7 +122,7 @@ Actual telemetry from `framelock.log` during live gameplay (`119.998 Hz` display
 make test
 ```
 
-Runs both `test_limiter` (steady-state precision, hitch recovery with zero short catch-up frames, adaptive oversleep compensation) and `test_layer` (mock-ICD Vulkan layer integration test for VKD3D VSync-OFF `vkWaitSemaphores`, VSync-ON `vkWaitForPresent2KHR`, teardown/recreation, and fallback).
+Runs both `test_limiter` (fractional-rate precision, hitch recovery with zero short catch-up frames, adaptive oversleep compensation) and `test_layer` (mock-ICD Vulkan layer integration suite covering VKD3D VSync-OFF `vkWaitSemaphores`, VSync-ON `vkWaitForPresent2KHR`, teardown/recreation, and fallback).
 
 ## License
 

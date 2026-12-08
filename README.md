@@ -85,7 +85,7 @@ To remove:
 
 ## Technical Deep Dive & Real Telemetry
 
-Actual lines from `framelock.log` during live gameplay in The Witcher 3 Next-Gen (DX12, 1440p, RTX 3050 Mobile, `119.998 Hz`, `FRAMELOCK_FPS=29.9994`, `VSync=false`):
+Actual lines from `framelock.log` during live gameplay in The Witcher 3 Remastered (2026) (DX12, 1440p, RTX 3050 Mobile, `119.998 Hz`, `FRAMELOCK_FPS=29.9994`, `VSync=false`):
 
 ```text
 01:48:15 [3177 witcher3.exe] detected swapchain completion timeline semaphore (0x5555833353d0, val=2)

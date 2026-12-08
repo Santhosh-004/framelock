@@ -1,0 +1,17 @@
+# Build artifacts
+*.o
+*.so
+*.so.*
+test_limiter
+test_layer
+bench_data
+*.log
+*.csv
+
+# Vendored headers (optional local fallback when system vulkan-headers aren't installed)
+third_party/
+
+# Editor / OS junk
+.DS_Store
+*.swp
+*~

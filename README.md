@@ -1,22 +1,22 @@
 # framelock
 
-**A tiny (~600-line C) Vulkan FPS limiter for Linux gaming that actually feels as smooth as an in-game cap.**
+**A tiny (~600-line C) Vulkan FPS limiter for Linux gaming that matches native in-game frame pacing and latency.**
 
-Works with **DX12 (VKD3D-Proton)** (VSync ON & OFF), **DX11/10/9 (DXVK)**, and **native Vulkan** games across Steam, Heroic, Lutris, and Proton. Stays 100% dormant unless `FRAMELOCK=1` is set — pair it with MangoHud as a display-only FPS overlay.
+Works with **DX12 (VKD3D-Proton)** (VSync ON & OFF), **DX11/10/9 (DXVK)**, and **native Vulkan** games across Steam, Heroic, Lutris, and Proton. Completely dormant unless `FRAMELOCK=1` is set — pair it with MangoHud as a display-only FPS overlay.
 
-![Same 30 FPS, completely different feel — bar chart comparison of MangoHud / present-blocking limiters vs framelock](assets/hero-comparison.png)
+![Frame Pacing comparison: framelock vs MangoHud](assets/frame-pacing-comparison.png)
+
+![Pipeline Latency comparison: framelock vs MangoHud vs In-Game 30 FPS Cap](assets/latency-comparison.png)
 
 ---
 
 ## Why Traditional Limiters Still Stutter on Linux (Even With a Flat Graph)
 
-If you have ever locked a DX12 game under Proton to 30 or 60 FPS with MangoHud and wondered why it still feels choppy even when the frametime graph looks completely flat:
+If you have ever locked a DX12 game under Proton to 30 or 60 FPS with MangoHud and wondered why it still feels choppy even when the frametime graph looks flat:
 
-1. **Other limiters sleep in the wrong place.** They pause inside `vkQueuePresentKHR`, which in VKD3D-Proton freezes the direct command queue lock for ~98% of every frame, piles up a 3-frame backlog, and feeds jittery timing back to the game loop.
-2. **Relative sleeps drift out of sync with your monitor.** Sleeping relative to the previous frame accumulates Linux timer slack (+11.5 ms in 4 seconds at 30 FPS), slipping past a full 120 Hz display refresh every few seconds.
-3. **`framelock` paces on the sync thread with a fixed grid.** It starts every frame right on beat with **0.0 ms** of GPU queue lock held, **0.000 ms** steady jitter, and **1 active frame** in flight — matching the smoothness and feel of a native in-game cap.
-
-![Worst frame spike every 10 seconds in The Witcher 3 — traditional present-blocking limiter vs framelock](assets/smoothness-graph.png)
+1. **Present-blocking freezes VKD3D-Proton's queue lock.** Sleeping inside `vkQueuePresentKHR` holds `vkd3d_queue_acquire()` for ~98% of every frame (`32.7 ms`), backs up a 3-frame pipeline queue (~100 ms latency), and feeds jittery timing back to the game loop.
+2. **Relative sleeps drift out of sync with your monitor.** Accumulating Linux timer slack drifts `+11.5 ms` in just 4 seconds at 30 FPS — slipping past a full 120 Hz display refresh (`8.33 ms`) every few seconds.
+3. **`framelock` paces on the sync thread with a fixed grid.** It starts every frame right on beat with **0.0 ms** GPU queue lock held, **0.000 ms** steady jitter, and **1 active frame** in flight — matching native in-game smoothness and latency.
 
 ---
 
@@ -71,10 +71,10 @@ To remove:
 | Metric / Behavior | MangoHud (`early`, default) | MangoHud (`late`) | `framelock` v3 |
 |---|---|---|---|
 | **In-game feel (DX12)** | Constant micro-stutter | Much better, occasional hiccups | **Silky smooth (matches in-game cap)** |
+| **Pipeline latency (30 FPS DX12)** | ~100 ms (3-frame queue) | ~67 ms (2-frame queue) | **~33 ms (1 active frame · -67%)** |
 | **Pacing point (DX12 VSync OFF)** | `vkQueuePresentKHR` | `vkQueuePresentKHR` | **`vkWaitSemaphores` (`vkd3d-swapchain-sync`)** |
 | **Pacing point (DX12 VSync ON)** | `vkQueuePresentKHR` | `vkQueuePresentKHR` | **`vkWaitForPresent2KHR` / `vkWaitForPresentKHR`** |
 | **GPU queue lock held / frame** | ~32.7 ms (98%) | ~32.7 ms (98%) | **0.0 ms** |
-| **Active frames in flight** | 3 frames (~100 ms) | 2–3 frames | **1 active frame (~33 ms)** |
 | **Clock drift (4 s @ 30 FPS)** | +11.5 ms | +11.5 ms | **0.000 ms** |
 | **Fractional caps (`29.9994`, `59.94`)** | Integer only | Integer only | **Full double precision** |
 | **Adaptive OS oversleep recovery** | No | No | **Yes** |

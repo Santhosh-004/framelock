@@ -7,6 +7,9 @@ test_layer
 bench_data
 *.log
 *.csv
+!bench/data/*.csv
+bench/trace
+bench/trace_nh
 
 # Vendored headers (optional local fallback when system vulkan-headers aren't installed)
 third_party/

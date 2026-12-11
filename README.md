@@ -4,9 +4,15 @@
 
 Works with **DX12 (VKD3D-Proton)** (VSync ON & OFF), **DX11/10/9 (DXVK)**, and **native Vulkan** games across Steam, Heroic, Lutris, and Proton. Completely dormant unless `FRAMELOCK=1` is set — pair it with MangoHud as a display-only FPS overlay.
 
-![Frame Pacing comparison: framelock vs MangoHud](assets/frame-pacing-comparison.png)
+![Frametime graph over 30 seconds at a 30 FPS cap: framelock stays flat on 33.3 ms while a MangoHud-style relative sleep jitters a few tenths of a millisecond above target](assets/frametime-30fps.png)
 
-![Pipeline Latency comparison: framelock vs MangoHud vs In-Game 30 FPS Cap](assets/latency-comparison.png)
+![Dot plot of how late each of 120 frames starts: framelock within ±4 µs of target, MangoHud-style relative sleep 67 to 255 µs late on every frame](assets/frame-pacing-lateness.png)
+
+![Line chart of frame start drift against a perfect 30 FPS clock over 4 seconds: MangoHud-style relative sleep slips +18.0 ms, framelock stays at 0.5 µs](assets/clock-drift-4s.png)
+
+![Estimated frames queued between game and screen at 30 FPS in DX12: MangoHud default 3 frames (~100 ms), MangoHud late mode 2 (~67 ms), in-game cap 1 (~33 ms), framelock 1 (~33 ms)](assets/latency-frames-queued.png)
+
+<sub>Frametime, pacing and drift charts are CPU timing tests of framelock's `limiter.h` vs a MangoHud-style relative sleep, not in-game captures; the latency chart is an estimate from frames in flight. Sources and data: [`bench/`](bench/).</sub>
 
 ---
 
@@ -15,7 +21,7 @@ Works with **DX12 (VKD3D-Proton)** (VSync ON & OFF), **DX11/10/9 (DXVK)**, and *
 If you have ever locked a DX12 game under Proton to 30 or 60 FPS with MangoHud and wondered why it still feels choppy even when the frametime graph looks flat:
 
 1. **Present-blocking freezes VKD3D-Proton's queue lock.** Sleeping inside `vkQueuePresentKHR` holds `vkd3d_queue_acquire()` for ~98% of every frame (`32.7 ms`), backs up a 3-frame pipeline queue (~100 ms latency), and feeds jittery timing back to the game loop.
-2. **Relative sleeps drift out of sync with your monitor.** Accumulating Linux timer slack drifts `+11.5 ms` in just 4 seconds at 30 FPS — slipping past a full 120 Hz display refresh (`8.33 ms`) every few seconds.
+2. **Relative sleeps drift out of sync with your monitor.** Accumulating Linux timer slack drifts about `+18 ms` in just 4 seconds at 30 FPS (varies by machine) — slipping past a full 120 Hz display refresh (`8.33 ms`) about every 2 seconds.
 3. **`framelock` paces on the sync thread with a fixed grid.** It starts every frame right on beat with **0.0 ms** GPU queue lock held, **0.000 ms** steady jitter, and **1 active frame** in flight — matching native in-game smoothness and latency.
 
 ---
@@ -75,7 +81,7 @@ To remove:
 | **Pacing point (DX12 VSync OFF)** | `vkQueuePresentKHR` | `vkQueuePresentKHR` | **`vkWaitSemaphores` (`vkd3d-swapchain-sync`)** |
 | **Pacing point (DX12 VSync ON)** | `vkQueuePresentKHR` | `vkQueuePresentKHR` | **`vkWaitForPresent2KHR` / `vkWaitForPresentKHR`** |
 | **GPU queue lock held / frame** | ~32.7 ms (98%) | ~32.7 ms (98%) | **0.0 ms** |
-| **Clock drift (4 s @ 30 FPS)** | +11.5 ms | +11.5 ms | **0.000 ms** |
+| **Clock drift (4 s @ 30 FPS)** | ~+18 ms (varies by machine) | ~+18 ms (varies by machine) | **0.000 ms** |
 | **Fractional caps (`29.9994`, `59.94`)** | Integer only | Integer only | **Full double precision** |
 | **Adaptive OS oversleep recovery** | No | No | **Yes** |
 | **Clean hitch recovery (no short catch-up)** | No | No | **Yes** |
@@ -96,11 +102,11 @@ Actual lines from `framelock.log` during live gameplay in The Witcher 3 Remaster
 ```
 
 <details>
-<summary><strong>Expand: Pipeline Architecture &amp; 120-Frame Drift / Hitch Benchmark</strong></summary>
+<summary><strong>Expand: Pipeline Architecture</strong></summary>
 
-![Pipeline architecture comparison: present-blocking Vulkan layers vs framelock v3 sync-thread pacing](assets/pipeline-architecture.png)
+![Schematic thread timeline of one 33.3 ms frame: MangoHud sleeps on the queue thread inside vkQueuePresentKHR holding the queue lock for 32.7 ms, while framelock sleeps on the swapchain sync thread in vkWaitSemaphores and leaves the queue thread free](assets/how-it-works-wait-points.png)
 
-![Timing precision, hitch recovery, and cumulative clock drift benchmark](assets/timing-benchmark.png)
+<sub>Schematic: the 32.7 ms lock time is measured, other block lengths are illustrative.</sub>
 
 </details>
 

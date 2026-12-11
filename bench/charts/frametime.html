@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>framelock frametime</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=block" rel="stylesheet">
+<script src="ftdata.js"></script>
+<style>
+  :root{--bg:#0B0C0F;--ink:#F1F2F4;--ink-2:#A3A8B2;--ink-3:#6E737D;--grid:rgba(255,255,255,.07);--rule:rgba(255,255,255,.09);--fl:#3CCB9A;--mh:#F07142;--ref:#5F6570}
+  html,body{margin:0;padding:0;background:var(--bg)}
+  body{width:1600px;height:900px;overflow:hidden;color:var(--ink);font-family:Geist,"Adwaita Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+  .card{box-sizing:border-box;width:1600px;height:900px;padding:64px 80px 44px;display:flex;flex-direction:column}
+  .top{display:flex;justify-content:space-between;align-items:flex-end;gap:56px}
+  .kicker{font:500 15px/1 "Geist Mono","Adwaita Mono",monospace;letter-spacing:.08em;color:var(--ink-3);margin-bottom:20px;text-transform:uppercase}
+  h1{margin:0;font-size:46px;line-height:1.1;font-weight:600;letter-spacing:-.028em}
+  .sub{margin-top:14px;font-size:20px;line-height:1.45;color:var(--ink-2);max-width:780px}
+  table{border-collapse:collapse;flex:none;font-size:17px}
+  th{font-weight:500;color:var(--ink-3);font-size:14px;text-align:right;padding:0 0 10px 34px;white-space:nowrap}
+  th:first-child{text-align:left;padding-left:0}
+  td{padding:10px 0 10px 34px;text-align:right;border-top:1px solid var(--rule);white-space:nowrap}
+  td:first-child{text-align:left;padding-left:0;color:var(--ink-2)}
+  td b{font-size:30px;font-weight:600;letter-spacing:-.03em}
+  td .sw{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:10px}
+  .chart{flex:1;margin-top:34px;position:relative}
+  .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:40px;border-top:1px solid var(--rule);padding-top:18px;font-size:15px;line-height:1.5;color:var(--ink-3)}
+  .foot .repo{font-family:"Geist Mono","Adwaita Mono",monospace;color:var(--ink-2);white-space:nowrap}
+  svg text{font-family:Geist,"Adwaita Sans",sans-serif}
+  svg .mono{font-family:"Geist Mono","Adwaita Mono",monospace}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top">
+    <div>
+      <div class="kicker">framelock · frametime</div>
+      <h1>Frametime at a 30 FPS cap</h1>
+      <div class="sub">900 frames each, same workload. Target is 33.3 ms. A flat line is a smooth game.</div>
+    </div>
+    <table>
+      <tr><th></th><th>Avg FPS</th><th>1% low</th><th>Frames on target</th></tr>
+      <tr><td><span class="sw" style="background:var(--fl)"></span>framelock</td><td><b>30.00</b></td><td><b>30.0</b></td><td><b>99.8%</b></td></tr>
+      <tr><td><span class="sw" style="background:var(--mh)"></span>MangoHud-style sleep</td><td><b>29.86</b></td><td><b>29.6</b></td><td><b>9.7%</b></td></tr>
+    </table>
+  </div>
+  <div class="chart" id="chart"></div>
+  <div class="foot">
+    <div>CPU timing test of framelock's limiter.h vs a MangoHud-style relative sleep, synthetic 14–22 ms workload. Not an in-game capture.<br>Y axis zoomed to 1.2 ms. On target = within ±0.1 ms. Cleanest of 8 runs; on a busy laptop, other runs had a few framelock blips from late OS wake-ups.</div>
+    <div class="repo">github.com/Santhosh-004/framelock</div>
+  </div>
+</div>
+<script>
+const NS='http://www.w3.org/2000/svg';
+const C=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function el(t,a={},txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+const box=document.getElementById('chart');
+const W=box.clientWidth,H=box.clientHeight;
+const svg=el('svg',{width:W,height:H,viewBox:`0 0 ${W} ${H}`});box.append(svg);
+const L=78,R=8,AX=34,GAP=46,LH=(H-AX-GAP)/2;
+const Y0=32.8,Y1=34.0,TGT=1000/30;
+const n=FT.fl.length, X=i=>L+(W-L-R)*i/(n-1);
+const lanes=[{key:'rel',name:'MangoHud-style sleep',col:C('--mh'),top:0},{key:'fl',name:'framelock',col:C('--fl'),top:LH+GAP}];
+lanes.forEach((ln,li)=>{
+  const top=ln.top+22, h=LH-22, Y=v=>top+h*(1-(v-Y0)/(Y1-Y0));
+  const cp=el('clipPath',{id:'c'+li}); cp.append(el('rect',{x:L,y:top-1,width:W-L-R,height:h+2})); svg.append(cp);
+  // lane label
+  svg.append(el('rect',{x:L,y:ln.top+4,width:18,height:3,rx:1.5,fill:ln.col}));
+  svg.append(el('text',{x:L+28,y:ln.top+11,fill:C('--ink'),'font-size':18,'font-weight':500},ln.name));
+  // grid
+  for(const v of [33.0,33.5,34.0]){
+    svg.append(el('line',{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:C('--grid'),'stroke-width':1}));
+    svg.append(el('text',{x:L-14,y:Y(v)+5,fill:C('--ink-3'),'font-size':15,'text-anchor':'end',class:'mono'},v===34?'34.0 ms':v.toFixed(1)));
+  }
+  svg.append(el('line',{x1:L,x2:W-R,y1:Y(TGT),y2:Y(TGT),stroke:C('--ink-2'),'stroke-width':1.25,'stroke-dasharray':'2 5'}));
+  // series
+  const pts=FT[ln.key].map((v,i)=>`${X(i).toFixed(1)},${Y(Math.min(v,Y1+0.6)).toFixed(1)}`).join(' ');
+  svg.append(el('polyline',{points:pts,fill:'none',stroke:ln.col,'stroke-width':1.75,'stroke-linejoin':'round','clip-path':`url(#c${li})`}));
+  // hitch labels (off scale)
+  FT[ln.key].forEach((v,i)=>{ if(v>41.6){
+    svg.append(el('text',{x:X(i)+8,y:top+15,fill:C('--ink-2'),'font-size':15,class:'mono'},(li===0&&i<300?'game hitch ':'')+v.toFixed(0)+' ms ↑'));
+  }});
+  if(li===0) svg.append(el('text',{x:W-R,y:Y(TGT)+22,fill:C('--ink-2'),'font-size':15,'text-anchor':'end'},'target 33.3 ms'));
+});
+// x axis
+const ya=H-6;
+for(let s=0;s<=30;s+=5){const x=X(Math.min(s*30,n-1));
+  svg.append(el('text',{x,y:ya,fill:C('--ink-3'),'font-size':15,'text-anchor':s===0?'start':s===30?'end':'middle',class:'mono'},s===30?'30 s':s));}
+</script>
+</body>

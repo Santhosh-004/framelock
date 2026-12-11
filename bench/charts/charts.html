@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>framelock charts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=block" rel="stylesheet">
+<script src="data.js"></script>
+<style>
+  :root {
+    --bg:#0B0C0F; --ink:#F1F2F4; --ink-2:#A3A8B2; --ink-3:#6E737D; --grid:rgba(255,255,255,.07); --rule:rgba(255,255,255,.09);
+    --fl:#3CCB9A; --mh:#F07142; --mh2:#E0A526; --ref:#5F6570;
+  }
+  html,body{margin:0;padding:0;background:var(--bg)}
+  body{width:1600px;height:900px;overflow:hidden;color:var(--ink);font-family:Geist,"Adwaita Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+  .card{box-sizing:border-box;width:1600px;height:900px;padding:68px 80px 48px;display:flex;flex-direction:column}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:56px}
+  .kicker{font:500 15px/1 "Geist Mono","Adwaita Mono",monospace;letter-spacing:.08em;color:var(--ink-3);margin-bottom:20px;text-transform:uppercase}
+  h1{margin:0;font-size:46px;line-height:1.1;font-weight:600;letter-spacing:-.028em}
+  .sub{margin-top:14px;font-size:20px;line-height:1.45;color:var(--ink-2);max-width:900px}
+  .hero{text-align:right;flex:none;padding-top:30px}
+  .hero b{display:block;font-size:76px;line-height:.9;font-weight:600;letter-spacing:-.04em}
+  .hero span{display:block;margin:14px 0 0 auto;font-size:17px;line-height:1.45;color:var(--ink-2);max-width:330px}
+  .chart{flex:1;margin-top:36px;position:relative}
+  .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:40px;border-top:1px solid var(--rule);padding-top:20px;font-size:15px;line-height:1.5;color:var(--ink-3)}
+  .foot .repo{font-family:"Geist Mono","Adwaita Mono",monospace;color:var(--ink-2);white-space:nowrap}
+  svg text{font-family:Geist,"Adwaita Sans",sans-serif}
+  svg .mono{font-family:"Geist Mono","Adwaita Mono",monospace}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const NS='http://www.w3.org/2000/svg';
+const C=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function el(t,a={},txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e}
+function text(svg,x,y,s,o={}){return svg.appendChild(el('text',Object.assign({x,y,fill:C('--ink'),'font-size':18},o),s))}
+const REPO='github.com/Santhosh-004/framelock';
+function shell({kicker,title,sub,hero,heroText,foot}){
+  document.getElementById('root').innerHTML=`<div class="card"><div class="top"><div>
+    <div class="kicker">${kicker}</div><h1>${title}</h1>${sub?`<div class="sub">${sub}</div>`:''}</div>
+    ${hero?`<div class="hero"><b>${hero}</b><span>${heroText}</span></div>`:''}</div>
+    <div class="chart" id="chart"></div>
+    <div class="foot"><div>${foot}</div><div class="repo">${REPO}</div></div></div>`;
+  const box=document.getElementById('chart');
+  const W=box.clientWidth,H=box.clientHeight;
+  const svg=el('svg',{width:W,height:H,viewBox:`0 0 ${W} ${H}`});box.append(svg);
+  return {svg,W,H};
+}
+function polyline(svg,pts,color,w=3){
+  svg.append(el('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',stroke:color,'stroke-width':w,'stroke-linejoin':'round','stroke-linecap':'round'}));
+}
+
+/* 1 — clock drift, real trace */
+function chartDrift(){
+  const T=TRACE, n=T.rel_drift.length;
+  const {svg,W,H}=shell({
+    kicker:'framelock · clock drift',
+    title:'Frame start times against a perfect 30 FPS clock',
+    sub:'Cumulative slip of frame start times over 120 frames (4 seconds).',
+    hero:'0.5 µs', heroText:'framelock drift after 4 s. A relative-sleep limiter slipped 18.0 ms in the same run.',
+    foot:'Real trace from framelock’s limiter.h vs a MangoHud-style relative nanosleep, same 14–22 ms workload, one Linux laptop. Three runs: +18.0, +19.3, +19.2 ms vs under 0.001 ms. One 44 ms hitch excluded from both.'
+  });
+  const L=70,R=250,Tp=10,B=44, pw=W-L-R, ph=H-Tp-B, ymax=20;
+  const x=i=>L+(i/n)*pw, y=v=>Tp+ph-(v/ymax)*ph;
+  for(const v of [0,5,10,15,20]){
+    svg.append(el('line',{x1:L,x2:L+pw,y1:y(v),y2:y(v),stroke:C('--grid')}));
+    text(svg,L-14,y(v)+5,v+(v===20?' ms':''),{'text-anchor':'end','font-size':14,fill:C('--ink-3'),class:'mono'});
+  }
+  for(const s of [0,1,2,3,4]) text(svg,x(s*30),Tp+ph+30,s+' s',{'text-anchor':'middle','font-size':14,fill:C('--ink-3'),class:'mono'});
+  // refresh thresholds
+  [[8.333,'1 refresh late at 120 Hz'],[16.667,'2 refreshes late']].forEach(([v,l])=>{
+    svg.append(el('line',{x1:L,x2:L+pw,y1:y(v),y2:y(v),stroke:C('--ink-2'),'stroke-opacity':.55,'stroke-dasharray':'5 6'}));
+    text(svg,L+12,y(v)-10,l,{'font-size':14,fill:C('--ink-2')});
+  });
+  polyline(svg,[[x(0),y(0)],...T.rel_drift.map((v,i)=>[x(i+1),y(v)])],C('--mh'));
+  polyline(svg,[[x(0),y(0)],...T.fl_drift.map((v,i)=>[x(i+1),y(Math.max(v,0))])],C('--fl'));
+  // crossings
+  [[57,'skips a refresh at 1.9 s'],[113,'and again at 3.8 s']].forEach(([f,l],k)=>{
+    const cx=x(f),cy=y(T.rel_drift[f-1]);
+    svg.append(el('circle',{cx,cy,r:7,fill:C('--mh'),stroke:C('--bg'),'stroke-width':3}));
+    text(svg,cx-16,cy-18,l,{'font-size':15,fill:C('--ink'),'text-anchor':'end'});
+  });
+  // end labels
+  const ex=L+pw+18;
+  text(svg,ex,y(T.rel_drift[n-1])+2,'+18.0 ms',{'font-size':24,'font-weight':600});
+  text(svg,ex,y(T.rel_drift[n-1])+24,'relative sleep',{'font-size':15,fill:C('--ink-2')});
+  text(svg,ex,y(0)-14,'0.5 µs',{'font-size':24,'font-weight':600});
+  text(svg,ex,y(0)+8,'framelock',{'font-size':15,fill:C('--ink-2')});
+}
+
+/* 2 — per-frame lateness, real trace */
+function chartFrames(){
+  const T=TRACE, n=T.fl_ms.length, tgt=1000/30;
+  const {svg,W,H}=shell({
+    kicker:'framelock · frame pacing',
+    title:'How late each frame starts',
+    sub:'Distance from the 33.333 ms target for every frame, in microseconds.',
+    hero:'±4 µs', heroText:'every framelock frame, including the one right after a 44 ms hitch.',
+    foot:'Same real trace: framelock’s limiter.h vs a MangoHud-style relative nanosleep, 120 frames at 30 FPS. Frame 55 is a deliberate 44 ms hitch and is off the scale for both.'
+  });
+  const L=70,R=250,Tp=10,B=44,pw=W-L-R,ph=H-Tp-B,ymin=-50,ymax=300;
+  const x=i=>L+((i-0.5)/n)*pw, y=v=>Tp+ph-((v-ymin)/(ymax-ymin))*ph;
+  for(const v of [0,100,200,300]){
+    svg.append(el('line',{x1:L,x2:L+pw,y1:y(v),y2:y(v),stroke:v===0?'rgba(255,255,255,.22)':C('--grid')}));
+    text(svg,L-14,y(v)+5,v===0?'0':'+'+v,{'text-anchor':'end','font-size':14,fill:C('--ink-3'),class:'mono'});
+  }
+  for(const f of [1,30,60,90,120]) text(svg,x(f),Tp+ph+30,'frame '+f,{'text-anchor':'middle','font-size':14,fill:C('--ink-3'),class:'mono'});
+  // hitch band
+  const hx=x(55);
+  svg.append(el('rect',{x:hx-6,y:Tp,width:12,height:ph,fill:'rgba(255,255,255,.05)',rx:3}));
+  text(svg,hx+16,y(290),'frame 55: 44 ms hitch',{'font-size':15,fill:C('--ink-2')});
+  text(svg,hx+16,y(290)+20,'off scale for both',{'font-size':15,fill:C('--ink-3')});
+  for(let i=0;i<n;i++){
+    if(i+1===55) continue;
+    const d1=(T.rel_ms[i]-tgt)*1000, d2=(T.fl_ms[i]-tgt)*1000;
+    svg.append(el('circle',{cx:x(i+1),cy:y(d1),r:4.5,fill:C('--mh'),stroke:C('--bg'),'stroke-width':1.5}));
+    svg.append(el('circle',{cx:x(i+1),cy:y(d2),r:4.5,fill:C('--fl'),stroke:C('--bg'),'stroke-width':1.5}));
+  }
+  // annotation for the frame after the hitch
+  const ax=x(56),ay=y((T.fl_ms[55]-tgt)*1000);
+  svg.append(el('line',{x1:ax,y1:ay+8,x2:ax+60,y2:ay+62,stroke:C('--ink-2'),'stroke-width':1.2}));
+  text(svg,ax+66,ay+70,'next frame: 33.333 ms, no short catch-up frame',{'font-size':15,fill:C('--ink')});
+  const ex=L+pw+18;
+  text(svg,ex,y(165)+2,'+67 to +255 µs',{'font-size':22,'font-weight':600});
+  text(svg,ex,y(165)+24,'relative sleep, late',{'font-size':15,fill:C('--ink-2')});
+  text(svg,ex,y(165)+44,'on every frame',{'font-size':15,fill:C('--ink-2')});
+  text(svg,ex,y(0)-6,'±4 µs',{'font-size':22,'font-weight':600});
+  text(svg,ex,y(0)+16,'framelock',{'font-size':15,fill:C('--ink-2')});
+}
+
+/* 3 — latency as frames in flight */
+function chartLatency(){
+  const {svg,W,H}=shell({
+    kicker:'framelock · input latency',
+    title:'Frames queued between game and screen',
+    sub:'The Witcher 3 Remastered, DX12 via VKD3D-Proton, 1440p, RTX 3050 Mobile, 30 FPS cap.',
+    hero:'−67%', heroText:'latency vs MangoHud’s default limiter. Same as the game’s own cap.',
+    foot:'Latency estimated as frames in flight × 33.3 ms. Each block is one queued frame.'
+  });
+  const L=300,R=230,Tp=6,B=40,pw=W-L-R, rowH=(H-Tp-B)/4;
+  const x=ms=>L+(ms/120)*pw, fw=x(33.333)-x(0);
+  for(const t of [0,30,60,90,120]){
+    svg.append(el('line',{x1:x(t),x2:x(t),y1:Tp,y2:H-B+6,stroke:C('--grid')}));
+    text(svg,x(t),H-B+32,t+' ms',{'text-anchor':'middle','font-size':14,fill:C('--ink-3'),class:'mono'});
+  }
+  [
+    {n:'MangoHud, default',f:3,c:'--mh',v:'~100 ms',s:'3 frames queued'},
+    {n:'MangoHud, late mode',f:2,c:'--mh2',v:'~67 ms',s:'2 frames queued'},
+    {n:'In-game 30 FPS cap',f:1,c:'--ref',v:'~33 ms',s:'the reference'},
+    {n:'framelock',f:1,c:'--fl',v:'~33 ms',s:'1 frame, same as the game',b:1},
+  ].forEach((r,i)=>{
+    const bh=50,y=Tp+i*rowH+(rowH-bh)/2-8,cy=y+bh/2;
+    text(svg,0,cy+7,r.n,{'font-size':22,'font-weight':r.b?600:400});
+    for(let k=0;k<r.f;k++) svg.append(el('rect',{x:x(0)+k*fw+(k?2:0),y,width:fw-(k?2:0),height:bh,rx:5,fill:C(r.c)}));
+    const ex=x(0)+r.f*fw+20;
+    text(svg,ex,cy-2,r.v,{'font-size':24,'font-weight':600});
+    text(svg,ex,cy+21,r.s,{'font-size':15,fill:C('--ink-2')});
+  });
+}
+
+/* 4 — where the wait happens */
+function chartWhere(){
+  const {svg,W,H}=shell({
+    kicker:'framelock · how it works',
+    title:'Where each limiter waits inside one 33.3 ms frame',
+    sub:'DX12 games under Proton run through VKD3D-Proton’s threads. Waiting on the wrong one stalls the GPU.',
+    foot:'Schematic of one frame at 30 FPS with VSync off. Lock time (32.7 ms) is measured; other block lengths are illustrative.'
+  });
+  const L=270,R=20,pw=W-L-R, x=ms=>L+(ms/33.333)*pw;
+  const lanes=['Game thread','Queue thread','Swapchain sync'];
+  const laneH=44, gap=16, secGap=64, secTitle=36;
+  const secH=secTitle+lanes.length*(laneH+gap);
+  function section(y0,title,color,blocks){
+    text(svg,0,y0+18,title,{'font-size':22,'font-weight':600});
+    lanes.forEach((ln,i)=>{
+      const y=y0+secTitle+i*(laneH+gap);
+      text(svg,0,y+laneH/2+6,ln,{'font-size':17,fill:C('--ink-2')});
+      svg.append(el('rect',{x:L,y,width:pw,height:laneH,rx:6,fill:'rgba(255,255,255,.025)',stroke:'rgba(255,255,255,.06)'}));
+    });
+    blocks.forEach(b=>{
+      const y=y0+secTitle+b.lane*(laneH+gap)+4, w=x(b.to)-x(b.from);
+      const r=el('rect',{x:x(b.from),y,width:w,height:laneH-8,rx:4,fill:b.fill});
+      if(b.dash){r.setAttribute('fill','none');r.setAttribute('stroke',b.fill);r.setAttribute('stroke-dasharray','5 5');r.setAttribute('stroke-width',1.5)}
+      svg.append(r);
+      if(b.label) text(svg,x(b.from)+14,y+(laneH-8)/2+6,b.label,{'font-size':16,'font-weight':b.bold?600:500,fill:b.ink||'#0B0C0F'});
+    });
+  }
+  const neutral='#3A3F48';
+  section(0,'MangoHud',C('--mh'),[
+    {lane:0,from:0,to:11,fill:neutral,label:'Build frame',ink:C('--ink')},
+    {lane:0,from:11.3,to:33.333,fill:'rgba(240,113,66,.8)',dash:1,label:'Blocked on Present, 3 frames queued ahead',ink:C('--ink-2')},
+    {lane:1,from:0.6,to:33.333,fill:C('--mh'),label:'Asleep inside vkQueuePresentKHR, holding the queue lock for 32.7 ms',bold:1},
+  ]);
+  const y2=secH+secGap-20;
+  svg.append(el('line',{x1:0,x2:W,y1:y2-34,y2:y2-34,stroke:C('--rule')}));
+  section(y2,'framelock',C('--fl'),[
+    {lane:0,from:0,to:11,fill:neutral,label:'Build frame',ink:C('--ink')},
+    {lane:1,from:11.3,to:13.6,fill:neutral},
+    {lane:1,from:13.9,to:33.333,fill:'rgba(255,255,255,.18)',dash:1,label:'Free. Submits GPU work right away, 0.0 ms lock',ink:C('--ink-2')},
+    {lane:2,from:13.9,to:31.8,fill:C('--fl'),label:'framelock sleeps here, on vkWaitSemaphores',bold:1},
+    {lane:2,from:31.9,to:33.333,fill:'#9BE8CD',label:''},
+  ]);
+  // spin label + release tick
+  const sy=y2+secTitle+2*(laneH+gap);
+  text(svg,x(31.9)-12,sy+laneH/2+6,'then a 1.5 ms spin',{'font-size':14,fill:'#0B0C0F','font-weight':500,'text-anchor':'end'});
+  // time axis
+  const ay=y2+secH+30;
+  for(const t of [0,10,20,33.333]){
+    text(svg,x(t),ay,t===33.333?'33.3 ms':t+' ms',{'text-anchor':t===33.333?'end':'middle','font-size':14,fill:C('--ink-3'),class:'mono'});
+  }
+}
+
+const c=new URLSearchParams(location.search).get('c')||'1';
+document.fonts.load('600 46px Geist').finally(()=>({1:chartDrift,2:chartFrames,3:chartLatency,4:chartWhere})[c]());
+</script>
+</body>
+</html>
